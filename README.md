@@ -3,11 +3,13 @@
 [![License](https://img.shields.io/github/license/13ray0914/Bilayer-Builder-Packmol-GUI-for-MoleditPy-?label=License&color=007ec6)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/13ray0914/Bilayer-Builder-Packmol-GUI-for-MoleditPy-?label=release&color=8957e5)](https://github.com/13ray0914/Bilayer-Builder-Packmol-GUI-for-MoleditPy-/releases/latest)
 
-This independently developed MoleditPy plugin builds lipid bilayers with Packmol. Embed proteins and small molecules and inspect the packed structure in 3D.
+This independently developed MoleditPy plugin builds lipid bilayers with Packmol. Embed proteins and small molecules, then inspect the packed structure in the main MoleditPy window using [Large System Viewer](https://github.com/HiroYokoyama/moleditpy_large_system_viewer).
 
 **Platforms** · Windows, Linux (including WSL), and macOS.
 
 ## Installation
+
+For automatic 3D display, install and enable **Large System Viewer** (0.6.0 or later) from the MoleditPy Plugin Installer. You can also build and save PDB files without the viewer.
 
 Download [Bilayer Builder (Packmol-GUI for MoleditPy).zip](https://github.com/13ray0914/Bilayer-Builder-Packmol-GUI-for-MoleditPy-/releases/latest/download/Bilayer.Builder.Packmol-GUI.for.MoleditPy.zip). Open **Plugin → Plugin Manager…** in MoleditPy and drag the ZIP into the manager. In the builder, select your Packmol executable under **Packmol Settings**.
 

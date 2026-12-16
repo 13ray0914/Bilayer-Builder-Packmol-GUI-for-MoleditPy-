@@ -15,7 +15,6 @@ from . import PLUGIN_NAME
 
 
 EMBEDDED_REMARK = f"REMARK 950 {PLUGIN_NAME} FIXED ATOMS "
-LEGACY_EMBEDDED_REMARK = "REMARK 950 MD BILAYER BUILDER FIXED ATOMS "
 
 
 def verify_fixed_output(path, placements, origin=(0., 0., 0.)):

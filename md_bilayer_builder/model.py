@@ -122,6 +122,26 @@ class Settings:
     total_waters: int = 1000
 
 
+def save_cell_aligned_copy(source, destination, bounds):
+    """Translate a legacy builder PDB using the exact lower corner from its manifest."""
+    corner = bounds[::2]
+    destination = Path(destination)
+    with Path(source).open("rb") as original, ExitStack() as rollback:
+        with destination.open("xb") as result:
+            rollback.callback(destination.unlink)
+            for line in original:
+                if line.startswith((b"ATOM  ", b"HETATM")):
+                    translated = b"".join(
+                        f"{float(line[i:i+8]) - low:8.3f}".encode("ascii")
+                        for i, low in zip((30, 38, 46), corner)
+                    )
+                    if len(translated) != 24:
+                        raise ValueError("A translated coordinate exceeds the PDB field width.")
+                    line = line[:30] + translated + line[54:]
+                result.write(line)
+        rollback.pop_all()
+
+
 def create_output_folder(parent, name):
     if not name.strip():
         return Path(tempfile.mkdtemp(prefix="bilayer-", dir=parent))

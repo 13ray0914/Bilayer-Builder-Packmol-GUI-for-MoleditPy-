@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
     QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import PLUGIN_NAME
-from .model import LIPID_GROUPS, Lipid, Plan, Settings, library, molecule_records
+from .model import LIPID_GROUPS, Lipid, Plan, Settings, library, molecule_records, save_cell_aligned_copy
 from .embedded_panel import EmbeddedPanel
 from .inserts import verify_fixed_output
 
@@ -96,7 +96,7 @@ class Builder(QDialog):
         self.lipid_rows = []
         self.proc = None
         self.folder = self.result = None
-        self.viewers = []
+        self.previews = []
         root = QVBoxLayout(self)
         self.tabs = QTabWidget()
         root.addWidget(self.tabs, 1)
@@ -236,7 +236,8 @@ class Builder(QDialog):
         self.export_btn = button("Save Input Files", self.export_only)
         self.run_btn = button("Build Bilayer", self.start)
         self.stop_btn = button("Stop", self.stop)
-        self.open_btn = button("View Result in 3D…", self.open_result)
+        self.open_btn = button("View Result", self.open_result)
+        self.open_btn.setToolTip("Open the packed PDB in the main window using Large System Viewer.")
         self.dir_btn = button("Open Output Folder", self.open_folder)
         for b in (self.preview_btn, self.export_btn, self.run_btn, self.stop_btn, self.open_btn, self.dir_btn):
             bar.addWidget(b)
@@ -356,6 +357,7 @@ class Builder(QDialog):
         for btn in (self.preview_btn, self.run_btn, self.export_btn):
             btn.setEnabled(valid and self.proc is None)
         self.stop_btn.setEnabled(self.proc is not None)
+        self.open_btn.setEnabled(self.proc is None)
         self.dir_btn.setEnabled(self.folder is not None)
         for i in range(4):
             self.tabs.setTabEnabled(i, self.proc is None)
@@ -510,12 +512,13 @@ class Builder(QDialog):
             self.result = path
             self.status.setText(f"Bilayer complete  ·  {total:,} atoms  ·  {path}")
             self.log.appendPlainText(self.status.text())
-            self.show_view(path=path, bounds=self.active_plan.cell_bounds)
         except (OSError, ValueError) as exc:
             if path.is_file():
                 path.rename(path.with_name("bilayer.incomplete.pdb"))
             self.log.appendPlainText(str(exc))
             self.error(exc)
+            return
+        self.display_result(path)
 
     def stop(self):
         if self.proc is None:
@@ -529,7 +532,14 @@ class Builder(QDialog):
             self.proc.kill()
 
     def preview(self):
-        self.show_view(plan=self.plan())
+        try:
+            from .viewer import ConstraintPreview
+            win = ConstraintPreview(self, self.plan())
+            self.previews.append(win)
+            win.destroyed.connect(lambda *_: self.previews.remove(win) if win in self.previews else None)
+            win.show()
+        except Exception as exc:
+            self.error(f"Could not preview the packing constraints. {exc}")
 
     def open_result(self):
         path = self.result
@@ -538,24 +548,59 @@ class Builder(QDialog):
             if not chosen:
                 return
             path = Path(chosen)
-        manifest = path.with_name("system.json")
-        try:
-            bounds = None
+            manifest = path.with_name("system.json")
             if path.name.lower() == "bilayer.pdb" and manifest.is_file():
-                bounds = json.loads(manifest.read_text(encoding="utf-8")).get("bounds")
-            self.show_view(path=path, bounds=bounds)
-        except (ValueError, OSError) as exc:
-            self.error(exc)
+                try:
+                    bounds = json.loads(manifest.read_text(encoding="utf-8")).get("bounds")
+                    if bounds and any(bounds[::2]):
+                        path = self.choose_legacy_result(path, bounds)
+                        if not path:
+                            return
+                except (ValueError, OSError) as exc:
+                    self.error(exc)
+                    return
+        self.display_result(path)
 
-    def show_view(self, **kwargs):
-        try:
-            from .viewer import Viewer
-            win = Viewer(self, **kwargs)
-            self.viewers.append(win)
-            win.destroyed.connect(lambda *_: self.viewers.remove(win) if win in self.viewers else None)
-            win.show()
-        except Exception as exc:
-            self.error(f"Could not open the 3D viewer. {exc}")
+    def choose_legacy_result(self, path, bounds):
+        prompt = QMessageBox(self)
+        prompt.setWindowTitle("Legacy bilayer coordinates")
+        prompt.setText("This PDB uses a centered origin. Save a copy aligned with the periodic cell before viewing?")
+        save = prompt.addButton("Save Cell-Aligned PDB…", QMessageBox.ButtonRole.AcceptRole)
+        original = prompt.addButton("Open Original", QMessageBox.ButtonRole.ActionRole)
+        prompt.addButton(QMessageBox.StandardButton.Cancel)
+        prompt.setDefaultButton(save)
+        prompt.exec()
+        if prompt.clickedButton() is original:
+            return path
+        if prompt.clickedButton() is save:
+            target, _ = QFileDialog.getSaveFileName(self, "Save a cell-aligned copy",
+                str(path.with_name("bilayer-cell-aligned.pdb")), "PDB (*.pdb)")
+            if target:
+                save_cell_aligned_copy(path, target, bounds)
+                return Path(target)
+        return None
+
+    def display_result(self, path):
+        # Look up the public API at use time so plugin reloads and load order work.
+        main = self.parentWidget()
+        hub = getattr(main, "moleditpy_trajectory", None)
+        if getattr(hub, "api_version", 0) < 1 or not callable(getattr(hub, "open", None)):
+            message = ("Install or enable Large System Viewer 0.6.0 or later in MoleditPy, "
+                       "then select View Result.")
+        else:
+            try:
+                opened = hub.open(str(path.absolute()))
+            except Exception as exc:
+                message = f"Large System Viewer could not open the PDB. {exc}"
+            else:
+                if opened:
+                    self.hide()
+                    main.raise_()
+                    main.activateWindow()
+                    return
+                message = "The PDB was not opened. Select View Result to retry."
+        self.status.setText(f"{message}  ·  {path}")
+        self.log.appendPlainText(self.status.text())
 
     def open_folder(self):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.folder)))
