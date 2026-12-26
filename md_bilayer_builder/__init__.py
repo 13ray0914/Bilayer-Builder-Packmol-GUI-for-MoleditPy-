@@ -7,7 +7,7 @@ PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_SUPPORTED_PYTHON_VERSION = ">=3.9, <3.15"
 PLUGIN_SUPPORTED_OS = ["Windows", "macOS", "Linux", "WSL"]
 PLUGIN_TAGS = ["Generator", "MD"]
-PLUGIN_DEPENDENCIES = ["PySide6", "numpy", "pyvista", "pyvistaqt"]
+PLUGIN_DEPENDENCIES = ["PySide6-Essentials", "numpy", "pyvista", "pyvistaqt"]
 PLUGIN_OPTIONAL_DEPENDENCIES = ["rdkit"]
 
 
